@@ -1,11 +1,11 @@
 import React from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Package, ShoppingBag, BarChart2, LogOut, TrendingUp, ClipboardList, AlertCircle } from "lucide-react";
+import { LayoutDashboard, Package, ShoppingBag, BarChart2, LogOut, TrendingUp, ClipboardList } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import Logo from "../../components/Logo";
 
-const ManagerDashboard = () => {
-  const { user, logout } = useAuth();
+const ManagerLayout = ({ children }) => {
+  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const handleLogout = () => { logout(); navigate("/"); };
@@ -40,7 +40,16 @@ const ManagerDashboard = () => {
           </button>
         </div>
       </aside>
-      <main className="ml-64 flex-1 p-8">
+      <main className="ml-64 flex-1 p-8">{children}</main>
+    </div>
+  );
+};
+
+const ManagerDashboard = () => {
+  const { user } = useAuth();
+
+  return (
+    <ManagerLayout>
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-800">Manager Dashboard</h1>
           <p className="text-gray-500 mt-1">Welcome, {user?.name}!</p>
@@ -65,9 +74,9 @@ const ManagerDashboard = () => {
           <p className="font-medium text-lg">Manager Overview</p>
           <p className="text-sm mt-1">Inventory and sales analytics will appear here.</p>
         </div>
-      </main>
-    </div>
+    </ManagerLayout>
   );
 };
 
+export { ManagerLayout };
 export default ManagerDashboard;
