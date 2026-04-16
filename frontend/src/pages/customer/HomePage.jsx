@@ -25,10 +25,10 @@ const HomePage = () => {
             <Link to="/home" className="flex items-center gap-1.5 text-teal-700 font-semibold border-b-2 border-teal-500 pb-0.5">
               <Home size={18} /> Home
             </Link>
-            <Link to="#" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600 transition-colors">
+            <Link to="/products" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600 transition-colors">
               <Package size={18} /> Products
             </Link>
-            <Link to="#" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600 transition-colors">
+            <Link to="/cart" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600 transition-colors">
               <ShoppingCart size={18} /> Cart
             </Link>
             <Link to="/profile" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600 transition-colors">
@@ -45,7 +45,7 @@ const HomePage = () => {
       <div className="bg-gradient-to-br from-teal-600 to-teal-800 text-white py-16 px-6 text-center">
         <h1 className="text-4xl font-bold mb-3">Welcome back, {user?.name?.split(" ")[0]}! 👋</h1>
         <p className="text-teal-100 text-lg mb-6">Discover fresh produce and quality groceries.</p>
-        <Link to="#" className="inline-block bg-white text-teal-700 font-bold px-8 py-3 rounded-full text-lg hover:bg-teal-50 transition-all shadow-lg">
+        <Link to="/products" className="inline-block bg-white text-teal-700 font-bold px-8 py-3 rounded-full text-lg hover:bg-teal-50 transition-all shadow-lg">
           Browse Products
         </Link>
       </div>

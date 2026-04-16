@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Home, Package, ShoppingCart, User, LogOut, Mail, Phone, ShoppingBag, ChevronRight } from "lucide-react";
+import { Home, Package, ShoppingCart, User, LogOut, Mail, Phone, ShoppingBag } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import Logo from "../../components/Logo";
 
@@ -19,8 +19,8 @@ const ProfilePage = () => {
           <Logo size="md" />
           <div className="flex items-center gap-6">
             <Link to="/home" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600"><Home size={18} /> Home</Link>
-            <Link to="#" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600"><Package size={18} /> Products</Link>
-            <Link to="#" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600"><ShoppingCart size={18} /> Cart</Link>
+            <Link to="/products" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600"><Package size={18} /> Products</Link>
+            <Link to="/cart" className="flex items-center gap-1.5 text-gray-600 hover:text-teal-600"><ShoppingCart size={18} /> Cart</Link>
             <Link to="/profile" className="flex items-center gap-1.5 text-teal-700 font-semibold border-b-2 border-teal-500 pb-0.5"><User size={18} /> Profile</Link>
             <button onClick={handleLogout} className="flex items-center gap-1.5 text-red-500 hover:text-red-700 text-sm"><LogOut size={16} /> Logout</button>
           </div>
@@ -66,7 +66,7 @@ const ProfilePage = () => {
             <ShoppingBag size={48} className="mx-auto mb-3 text-gray-200" />
             <p className="font-medium">No orders yet</p>
             <p className="text-sm mt-1">Your orders will appear here once you start shopping.</p>
-            <Link to="#" className="inline-block mt-4 bg-teal-600 text-white px-6 py-2 rounded-full text-sm font-semibold hover:bg-teal-700 transition">Start Shopping</Link>
+            <Link to="/products" className="inline-block mt-4 bg-teal-600 text-white px-6 py-2 rounded-full text-sm font-semibold hover:bg-teal-700 transition">Start Shopping</Link>
           </div>
         </div>
 
