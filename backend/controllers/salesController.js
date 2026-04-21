@@ -3,6 +3,29 @@ const Product = require("../models/Product");
 const Settings = require("../models/Settings");
 
 const round2 = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const startOfDay = (date) => {
+  const value = new Date(date);
+  value.setHours(0, 0, 0, 0);
+  return value;
+};
+
+const endOfDay = (date) => {
+  const value = new Date(date);
+  value.setHours(23, 59, 59, 999);
+  return value;
+};
+
+const getSummaryDefaults = () => ({
+  totalSalesAmount: 0,
+  totalTransactions: 0,
+  cashSales: 0,
+  cardSales: 0,
+  totalProfit: 0,
+  totalUnitsSold: 0,
+  averageBillValue: 0,
+});
 
 const getActivePercentage = (rules, now) => {
   if (!Array.isArray(rules)) return 0;
@@ -45,6 +68,8 @@ const createSale = async (req, res) => {
       }
 
       const lineTotal = round2(product.price * qty);
+      const costPrice = round2(Number(product.costPrice || 0));
+      const costTotal = round2(costPrice * qty);
       subtotal += lineTotal;
 
       saleItems.push({
@@ -52,8 +77,10 @@ const createSale = async (req, res) => {
         name: product.name,
         sku: product.sku,
         unitPrice: product.price,
+        costPrice,
         qty,
         lineTotal,
+        costTotal,
       });
     }
 
@@ -69,6 +96,10 @@ const createSale = async (req, res) => {
     const taxableAmount = round2(subtotal - discountAmount);
     const taxAmount = round2((taxableAmount * taxPercentage) / 100);
     const total = round2(taxableAmount + taxAmount);
+    const totalCost = round2(
+      saleItems.reduce((sum, item) => sum + Number(item.costTotal || 0), 0)
+    );
+    const grossProfit = round2(taxableAmount - totalCost);
 
     let received = Number(amountReceived || 0);
     let changeAmount = 0;
@@ -92,6 +123,8 @@ const createSale = async (req, res) => {
       taxPercentage,
       taxAmount,
       total,
+      totalCost,
+      grossProfit,
       paymentMethod,
       amountReceived: received,
       changeAmount,
@@ -136,13 +169,19 @@ const getSales = async (req, res) => {
 const getDailyReport = async (req, res) => {
   try {
     const day = req.query.date ? new Date(req.query.date) : new Date();
-    const start = new Date(day);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(day);
-    end.setHours(23, 59, 59, 999);
+    const start = startOfDay(day);
+    const end = endOfDay(day);
 
     const [summary] = await Sale.aggregate([
       { $match: { createdAt: { $gte: start, $lte: end } } },
+      {
+        $project: {
+          total: 1,
+          paymentMethod: 1,
+          grossProfit: { $ifNull: ["$grossProfit", 0] },
+          unitsSold: { $sum: "$items.qty" },
+        },
+      },
       {
         $group: {
           _id: null,
@@ -158,18 +197,14 @@ const getDailyReport = async (req, res) => {
               $cond: [{ $eq: ["$paymentMethod", "card"] }, "$total", 0],
             },
           },
+          totalProfit: { $sum: "$grossProfit" },
+          totalUnitsSold: { $sum: "$unitsSold" },
+          averageBillValue: { $avg: "$total" },
         },
       },
     ]);
 
-    res.json(
-      summary || {
-        totalSalesAmount: 0,
-        totalTransactions: 0,
-        cashSales: 0,
-        cardSales: 0,
-      }
-    );
+    res.json(summary || getSummaryDefaults());
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -186,25 +221,248 @@ const getMonthlyReport = async (req, res) => {
     const [summary] = await Sale.aggregate([
       { $match: { createdAt: { $gte: start, $lte: end } } },
       {
+        $project: {
+          total: 1,
+          paymentMethod: 1,
+          grossProfit: { $ifNull: ["$grossProfit", 0] },
+          unitsSold: { $sum: "$items.qty" },
+        },
+      },
+      {
         $group: {
           _id: null,
           totalSalesAmount: { $sum: "$total" },
           totalTransactions: { $sum: 1 },
+          cashSales: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentMethod", "cash"] }, "$total", 0],
+            },
+          },
+          cardSales: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentMethod", "card"] }, "$total", 0],
+            },
+          },
           averageBillValue: { $avg: "$total" },
+          totalProfit: { $sum: "$grossProfit" },
+          totalUnitsSold: { $sum: "$unitsSold" },
         },
       },
     ]);
 
-    res.json(
-      summary || {
-        totalSalesAmount: 0,
-        totalTransactions: 0,
-        averageBillValue: 0,
-      }
-    );
+    res.json(summary || getSummaryDefaults());
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 };
 
-module.exports = { createSale, getSales, getDailyReport, getMonthlyReport };
+const getDashboardReport = async (req, res) => {
+  try {
+    const requestedDays = Number(req.query.days || 7);
+    const periodDays = Number.isFinite(requestedDays)
+      ? Math.min(Math.max(Math.round(requestedDays), 1), 90)
+      : 7;
+
+    const today = new Date();
+    const start = startOfDay(new Date(today.getTime() - (periodDays - 1) * DAY_MS));
+    const end = endOfDay(today);
+
+    const [salesSummaryRaw] = await Sale.aggregate([
+      { $match: { createdAt: { $gte: start, $lte: end } } },
+      {
+        $project: {
+          total: 1,
+          paymentMethod: 1,
+          grossProfit: { $ifNull: ["$grossProfit", 0] },
+          unitsSold: { $sum: "$items.qty" },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          totalSalesAmount: { $sum: "$total" },
+          totalTransactions: { $sum: 1 },
+          cashSales: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentMethod", "cash"] }, "$total", 0],
+            },
+          },
+          cardSales: {
+            $sum: {
+              $cond: [{ $eq: ["$paymentMethod", "card"] }, "$total", 0],
+            },
+          },
+          totalProfit: { $sum: "$grossProfit" },
+          totalUnitsSold: { $sum: "$unitsSold" },
+          averageBillValue: { $avg: "$total" },
+        },
+      },
+    ]);
+
+    const salesTrendRaw = await Sale.aggregate([
+      { $match: { createdAt: { $gte: start, $lte: end } } },
+      {
+        $group: {
+          _id: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$createdAt",
+            },
+          },
+          sales: { $sum: "$total" },
+          profit: { $sum: { $ifNull: ["$grossProfit", 0] } },
+          transactions: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+
+    const salesTrendMap = new Map(salesTrendRaw.map((entry) => [entry._id, entry]));
+    const salesTrend = Array.from({ length: periodDays }, (_, index) => {
+      const date = startOfDay(new Date(start.getTime() + index * DAY_MS));
+      const isoDate = date.toISOString().slice(0, 10);
+      const existing = salesTrendMap.get(isoDate);
+
+      return {
+        date: isoDate,
+        sales: round2(existing?.sales || 0),
+        profit: round2(existing?.profit || 0),
+        transactions: existing?.transactions || 0,
+      };
+    });
+
+    const topProducts = await Sale.aggregate([
+      { $match: { createdAt: { $gte: start, $lte: end } } },
+      { $unwind: "$items" },
+      {
+        $group: {
+          _id: "$items.productId",
+          name: { $first: "$items.name" },
+          sku: { $first: "$items.sku" },
+          qtySold: { $sum: "$items.qty" },
+          revenue: { $sum: "$items.lineTotal" },
+          cost: { $sum: { $ifNull: ["$items.costTotal", 0] } },
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          name: 1,
+          sku: 1,
+          qtySold: 1,
+          revenue: 1,
+          grossProfit: { $subtract: ["$revenue", "$cost"] },
+        },
+      },
+      { $sort: { qtySold: -1, revenue: -1 } },
+      { $limit: 5 },
+    ]);
+
+    const recentSales = await Sale.find({ createdAt: { $gte: start, $lte: end } })
+      .populate("cashier", "name")
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .select("invoiceNo total grossProfit paymentMethod createdAt");
+
+    const [inventorySummaryRaw] = await Product.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalProducts: { $sum: 1 },
+          activeProducts: {
+            $sum: { $cond: [{ $eq: ["$isActive", true] }, 1, 0] },
+          },
+          inactiveProducts: {
+            $sum: { $cond: [{ $eq: ["$isActive", false] }, 1, 0] },
+          },
+          lowStockProducts: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$isActive", true] },
+                    { $gt: ["$stockQty", 0] },
+                    { $lte: ["$stockQty", 5] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          outOfStockProducts: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [{ $eq: ["$isActive", true] }, { $eq: ["$stockQty", 0] }],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          stockUnits: {
+            $sum: {
+              $cond: [{ $eq: ["$isActive", true] }, "$stockQty", 0],
+            },
+          },
+          stockRetailValue: {
+            $sum: {
+              $cond: [
+                { $eq: ["$isActive", true] },
+                { $multiply: ["$stockQty", "$price"] },
+                0,
+              ],
+            },
+          },
+          stockCostValue: {
+            $sum: {
+              $cond: [
+                { $eq: ["$isActive", true] },
+                { $multiply: ["$stockQty", { $ifNull: ["$costPrice", 0] }] },
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]);
+
+    const lowStockProducts = await Product.find({
+      isActive: true,
+      stockQty: { $lte: 5 },
+    })
+      .sort({ stockQty: 1, name: 1 })
+      .limit(6)
+      .select("name sku stockQty price costPrice");
+
+    res.json({
+      periodDays,
+      salesSummary: salesSummaryRaw || getSummaryDefaults(),
+      inventorySummary: inventorySummaryRaw || {
+        totalProducts: 0,
+        activeProducts: 0,
+        inactiveProducts: 0,
+        lowStockProducts: 0,
+        outOfStockProducts: 0,
+        stockUnits: 0,
+        stockRetailValue: 0,
+        stockCostValue: 0,
+      },
+      salesTrend,
+      topProducts,
+      lowStockProducts,
+      recentSales,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+module.exports = {
+  createSale,
+  getSales,
+  getDailyReport,
+  getMonthlyReport,
+  getDashboardReport,
+};
